@@ -103,8 +103,7 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "valence": valences[count-1], #valences lsit is synced with order of atoms in smiles input
                 "bonds": [], #empty until add bond function is called
                 "lone_pairs": None, #pairs of electrons not involved in bonding that occupy an electron domain
-                "azimuthal": None, #azimuthal angle from center of bonded-to element
-                "polar": None #polar angle from center of bonded-to element
+                "bond_angles": None
             }
             if not last == None: #if there is a previous element to bind with
                 add_bond(atom, last, pending) #add bond between the two atoms
@@ -171,8 +170,7 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "valence": 1, 
                 "bonds": [], #empty until add bond function is called
                 "lone_pairs": 0, #hydrogen has 0 lone pairs always
-                "azimuthal": None, #azimuthal angle from center of bonded-to element
-                "polar": None #polar angle from center of bonded-to element
+                "bond_angles": None
             }
             count += 1
             add_bond(i, atom, "-") #implicit hydrogens alwyas have single bonds
@@ -188,7 +186,7 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
         else:
             electron_domains = len(arrangment[i]["bonds"]) + arrangment[i]["lone_pairs"] #sum of number of bonds and lone pairs
 
-            #decide the furthest possible locations for all points around the sphere (changes for number of points(electron domains)) (position 0 is azimuthal and position 1 is polar) -hardcoded for now just for simplicity
+            #decide the furthest possible locations for all points around the sphere (changes for number of points(electron domains)) (position 0 is polar and position 1 is azimuthal) -hardcoded for now just for simplicity
             #doesnt take into account lone pairs other than their existance as a electron domain (e.g. no electron bullying)
             if electron_domains == 2:
                 bond_angles = [[0, 0], [180, 0]]
@@ -201,12 +199,7 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
             elif electron_domains == 6:
                 bond_angles = [[0, 0], [180, 0], [90, 0], [90, 90], [90, 180], [90, 270]]
 
-
-            position = 0 #which bond angle is chosen per bond
-            for j in arrangment[i]["bonds"]:
-                j["polar"] = bond_angles[position][0] #azimuthal angle from center
-                j["azimuthal"] = bond_angles[position][1] #azimuthal angle from center
-                position += 1 #move to a new bond angle
+        arrangment[i]["bond_angles"] = bond_angles #append full list of all posssible bond angles (cant defien which bonds get what angles yet until a parent atom is defined in renderer - as the parent atom is aligned with the z axis of the atom thus must occupy the (0,0) bond)
 
     print(arrangment)
     return arrangment

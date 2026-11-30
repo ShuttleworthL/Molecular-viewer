@@ -180,83 +180,104 @@ glutCreateWindow(b"Solid Sphere") #creates window
 def display(): #all displaying has to be in a single function so glut display func can display them
     bond_length = 2 #length of bonds (starting and ending at the center of each sphere)
 
-    offset_stack = [(0,0,0)] #stack of offsets to iterate through (used to spawn each atom) (starting with 0,0,0)
     atom_stack = [list(arrangment.keys())[0]] #stack of atom to iterate through (starting with the first atom (via lsiting keys in dictionary and taking the first one)) -used to retrieve information about the atom
-    parent_stack = [None] #points to current parrent atom to keep axis stack aligned with atom stack (as atom stack is in order of appearance in smiles where as axis calculations render all bonds before moving onto new parent atoms) -none to start as there is currently no parent for the first atom
-    axis_stack = [ #stack of axis rotations to use in order to calculate current coordiante system rotation and apply bond angles correctly (represented by how mutch the orgiginal of each axis (x,y,z hence 3 rows) now inhabits x,y,z (hence 3 collumns)) -they dont have to add up to 1 as they can be oriantated diagonally
-        ((1,0,0), (0,1,0), (0,0,1)) #first axis rotation system (perfectly level with global x, y and z)
-    ]
+    placed = {} #dictionary for placed atoms, contains information about parent(who their z axis is aligned to)
+    placed[atom_stack[0]] = {
+        "offset": (0,0,0), #global coordiante offsets (0,0,0 for the first atom)
+        "axis": [(1,0,0),(0,1,0),(0,0,1)], #global axis rotation reletive to global (used for calculating bonded atoms own rotation system) -first atoms axis are prefectly aligned with global hence x = (1,0,0)
+        "parent": None #the dicionary key of the parent atom (first atom does not have a parent)
+    }
 
     molecule_rendered = False
     a=0
     while not molecule_rendered:
 
         atom = atom_stack[a] #always pick the first atom in the stack
-        draw_sphere(offset_stack[a]) #draw sphere at first offset in stack
-        for i in arrangment[atom]["bonds"]:
+        parent = placed[atom]["parent"]
+        offset = placed[atom]["offset"]
+
+        #<=======================calculating rotation matrix of current atom using a parent atom(previous bonded atom)=======================>
+        #used by each of the curretn atoms bonds to rotate their coordinate syetem and thus convert their coordiantes to global
+
+        if parent is not None: #if atom has a parent to claculate rotation of coordiante system from
+
+            current_x, current_y, current_z = offset #offsets of current atom
+        
+            previous_x, previous_y, previous_z = placed[parent]["offset"] #offsets of parent atom
+            previous_x_axis, previous_y_axis, previous_z_axis = placed[parent]["axis"] #axis rotations of the parent atom (used to help define the current atoms coordinate system rotation)
+
+            displacement = [previous_x-current_x, previous_y-current_y, previous_z-current_z] #displacemnt vector between atoms
+            magnitude = math.sqrt((displacement[0]**2)+(displacement[1]**2)+(displacement[2]**2)) #finding magnitude of dispalcemnt vector (using 3d pythagoras)
+
+            #direction vector(normalized) from current atom pointing to previous
+            direction = [displacement[0]/magnitude, displacement[1]/magnitude, displacement[2]/magnitude] #divide every displacment coordiante by the vectors magnitude (extracting direction)
+
+            #calculating rotation matrix (expressed by 3 rows and 3 collumns, each collum dictates how mutch original x, y or z now points in x, y and z planes -therefore showing its rotation via that of each axis)
+
+            #note - when computing the rotations of axis its good to think of the sphere as a cube with its faces being comaprable to the axis
+            #finding the rotations of each axis of the current will allow the conversion between the bonds local cartesian and global cartesian coordiantes as we can apply the rotation of the axis the the local coordinates (as the essentailly represent the rotation of the coordinate system)
+            z_axis = np.array(direction) #rotation of z axis (represented by how mutch the orgiginal z axis now inhabits x,y,z)- wich axis is aligned with the direction poinitng back to the previous atom is arbitary but will alow you to find the rotation of the other axis (with the additonal info of the previous rotations) -set as numpy array for advanced manipulation
+
+            #now to find current x and y rotations try to minimize deviation form previous x and y rotations (instead of arbitrarily rotating along x and y axis while keeping z aligned) while still kepping both axis perpendicular to current z axis
+            previous_x_axis = np.array(previous_x_axis) #convert to numpy array for dot product and matrix manipulation ect
+
+            x_axis = previous_x_axis - np.dot(previous_x_axis, z_axis) * z_axis #finding axis that is perpendicular to z axis and deviates as little from original x axis as possible (i dont currently understand why the fdot product works this way but this is where my research has lead me and i understand the dot products mechanics otherwise)
+            magnitude = math.sqrt(x_axis[0]**2 +x_axis[1]**2 + x_axis[2]**2) #finding magnitude of axis vector (using 3d pythagoras) -normalization was not needed on z axis as it was already the normalized direction vector (pointing back towards the bonded to atom)
+            x_axis /= magnitude #remove magnitude of vecotor only leaving direction (normalized)
+
+            y_axis = np.cross(z_axis, x_axis) #again i understand the princibles of the cross procuct but i dont not understand entierly its purpose in angle computation only that again this is where my research has landed me, howver it does of ocurse make sense that y can be computed cleanly and exactly given the 2 other axis as they have to both output the same perpendicular axis plane
+
+            #using x, y and z rotations construct the rotation matrix to act on the local cartesian coordinates (derived directly form polar bond angles -not taking into account previous atom rotation)
+            rotation_matrix = np.column_stack((x_axis, y_axis, z_axis)) #collumn stack takes multiple vecotrs and treats them as individual collumns, joining then to form a matrix (in this case dictating the rotation of each axis of the bond atom)
+
+        else: #if no parent atom therfore no previous rotations
+            x_axis, y_axis, z_axis = placed[atom]["axis"] #uses identity matrix (the first cooridnate sytem where every axis is perfectly aligned globally, e.g. x = [1,0,0])
+            rotation_matrix = np.column_stack((x_axis, y_axis, z_axis)) #collumn stack takes multiple vecotrs and treats them as individual collumns, joining then to form a matrix (in this case dictating the rotation of each axis of the bond atom -perfectly aligned in this case)
+
+        draw_sphere(offset) #draw current atoms sphere using offsets
+
+        bond_angles = arrangment[atom]["bond_angles"] #define list of possible bond angles for atoms bonded to the current atom
+
+        bonds = [] #list of bonds with the parent bond being the first bond (as it must recieve the 0,0 angle as it is aligned witht eh z axis of the current atom)
+        if parent is not None: #if there is a parent, loop through the bonds and append the parent bond to the start of the list
+            bonds = [b for b in arrangment[atom]["bonds"] if b["atom"] == parent]
+        bonds += [b for b in arrangment[atom]["bonds"] if b["atom"] != parent] #loop through the bonds and add the remaining bonds that arnt the parent bond
+
+        bond = 0 #counter for bonds (used to assign a bond angle)
+        for i in bonds: #iterate through bonds
 
             if i["atom"] in atom_stack: #checks if that bond has already been rendered
+                bond += 1 #increment bond counter
                 continue
-            polar = i["polar"] * (math.pi/180) #converts the bonds polar angle to radians
-            azimuthal = i["azimuthal"] * (math.pi/180) #converts the bonds azimuthal angle to radians
 
-            current_x, current_y, current_z = offset_stack[a] #offsets of current atom
+            polar, azimuthal = bond_angles[bond] #current azimuthal and polar bond angles
+            polar *= (math.pi/180) #converts the bonds polar angle to radians
+            azimuthal *= (math.pi/180) #converts the bonds azimuthal angle to radians
+            bond += 1 #increment bond counter
 
             #coverting bond angles into cartesian offsets (azimuth and polar are equivelant to theta and phi and bond length is equivelent to row/radius) -this is only reletive to the bonded atom and is not global (as it does not take into account the bonded atoms reletive position or angle)
             local_x = bond_length * math.cos(azimuthal) * math.sin(polar)
             local_y = bond_length * math.sin(azimuthal) * math.sin(polar)
             local_z = bond_length * math.cos(polar)
 
-            if parent_stack[a] is not None: #if atom has a parent to claculate rotation of coordiante system from
-                parent_index = parent_stack[a] #parent stack points to correct index (keeps stacks aligned with atom stack)
-
-                previous_x, previous_y, previous_z = offset_stack[parent_index] #offsets of parent atom
-                previous_x_axis, previous_y_axis, previous_z_axis = axis_stack[parent_index] #axis rotations of the parent atom (used to help define the current atoms coordinate system rotation)
-
-                displacement = [previous_x-current_x, previous_y-current_y, previous_z-current_z] #displacemnt vector between atoms
-                magnitude = math.sqrt((displacement[0]**2)+(displacement[1]**2)+(displacement[2]**2)) #finding magnitude of dispalcemnt vector (using 3d pythagoras)
-
-                #direction vector(normalized) from current atom pointing to previous
-                direction = [displacement[0]/magnitude, displacement[1]/magnitude, displacement[2]/magnitude] #divide every displacment coordiante by the vectors magnitude (extracting direction)
-
-                #calculating rotation matrix (expressed by 3 rows and 3 collumns, each collum dictates how mutch original x, y or z now points in x, y and z planes -therefore showing its rotation via that of each axis)
-
-                #note - when computing the rotations of axis its good to think of the sphere as a cube with its faces being comaprable to the axis
-                #finding the rotations of each axis of the current will allow the conversion between the bonds local cartesian and global cartesian coordiantes as we can apply the rotation of the axis the the local coordinates (as the essentailly represent the rotation of the coordinate system)
-                z_axis = np.array(direction) #rotation of z axis (represented by how mutch the orgiginal z axis now inhabits x,y,z)- wich axis is aligned with the direction poinitng back to the previous atom is arbitary but will alow you to find the rotation of the other axis (with the additonal info of the previous rotations) -set as numpy array for advanced manipulation
-
-                #now to find current x and y rotations try to minimize deviation form previous x and y rotations (instead of arbitrarily rotating along x and y axis while keeping z aligned) while still kepping both axis perpendicular to current z axis
-                previous_x_axis = np.array(previous_x_axis) #convert to numpy array for dot product and matrix manipulation ect
-
-                x_axis = previous_x_axis - np.dot(previous_x_axis, z_axis) * z_axis #finding axis that is perpendicular to z axis and deviates as little from original x axis as possible (i dont currently understand why the fdot product works this way but this is where my research has lead me and i understand the dot products mechanics otherwise)
-                magnitude = math.sqrt(x_axis[0]**2 +x_axis[1]**2 + x_axis[2]**2) #finding magnitude of axis vector (using 3d pythagoras) -normalization was not needed on z axis as it was already the normalized direction vector (pointing back towards the bonded to atom)
-                x_axis /= magnitude #remove magnitude of vecotor only leaving direction (normalized)
-
-                y_axis = np.cross(z_axis, x_axis) #again i understand the princibles of the cross procuct but i dont not understand entierly its purpose in angle computation only that again this is where my research has landed me, howver it does of ocurse make sense that y can be computed cleanly and exactly given the 2 other axis as they have to both output the same perpendicular axis plane
-
-                #using x, y and z rotations construct the rotation matrix to act on the local cartesian coordinates (derived directly form polar bond angles -not taking into account previous atom rotation)
-                rotation_matrix = np.column_stack((x_axis, y_axis, z_axis)) #collumn stack takes multiple vecotrs and treats them as individual collumns, joining then to form a matrix (in this case dictating the rotation of each axis of the bond atom)
-
-            else: #if no parent atom therfore no previous rotations
-                x_axis, y_axis, z_axis = axis_stack[a] #uses identity matrix (the first cooridnate sytem where every axis is perfectly aligned globally, e.g. x = [1,0,0])
-                rotation_matrix = np.column_stack((x_axis, y_axis, z_axis)) #collumn stack takes multiple vecotrs and treats them as individual collumns, joining then to form a matrix (in this case dictating the rotation of each axis of the bond atom -perfectly aligned in this case)
-
-            axis_stack[a] = (x_axis, y_axis, z_axis) #store current coordiante system rotation in place of the place holder
+            placed[atom]["axis"] = (x_axis, y_axis, z_axis) #store current coordiante system rotation in place of the place holder
 
             #apply the rotation matrix to the local bond coordinates to convert from local cartesian(derived directly from bond angles -assuming atom is perfectly level and aligned with global coordinates) to global cartesian(taking into account previous roation and full molecualr geometry)
             local = np.array([local_x, local_y, local_z]) #convert original local coordiantes to numpy array to multiply against the rotation matrix
 
+            current_x, current_y, current_z = offset #offsets of current atom
             global_coordinates = rotation_matrix @ local #apply matrix multiplication -multiplies each value of the local vector(orignal x,y,z oriantations) by the rotation matrix collumn that dictates the oriantation of that axis in x, y and z then sums over the rows(the rows represnt the other axis oraintation in the same axis thus combining them to find total orantation of that axis)
             parent_position = np.array([current_x, current_y, current_z]) #convert current position of parent/bonded to atom into a numpy array for matrix addition
 
             global_coordinates += parent_position #add on the atoms position
             x,y,z = global_coordinates[0],global_coordinates[1],global_coordinates[2] #define final x, y and z values with finished global coordinates
  
-
-            offset_stack.append((x,y,z)) #offsets for new atom
+            placed[i["atom"]] = { #placed values for atom bonded to current atom
+                "offset": (x, y, z), #position of the new atom
+                "axis": None, #placeholder, filled in later when this atom becomes the current atom
+                "parent": atom #the name of the atom that placed it (current atom)
+            }
             atom_stack.append(i["atom"]) #append the new atom bonded to current atom
-            axis_stack.append(None) #keeps axis stack aligned with atom stack before all bond atoms axis have been calculated (placeholder)
-            parent_stack.append(a) #append another parent atom
 
         if a+1 == len(atom_stack): #if all atoms have been rendered (by checking if there is another atom to be rendered)
             molecule_rendered = True
@@ -272,7 +293,9 @@ glutTimerFunc(16, update, 0) #starts update function for first time
 glutMainLoop() #starts event loop
 
 #To-do:
-#we currently handle bond angles locally to their bonded atom but that doesnt take into account the rotaion of the atom we are bonding to itself 1st
-#add cylinders in between atoms to represent bonds
-#add ability to start new molecules to define mixtures using "." 2nd
-#add more validation e.g. for missing brackets ot in future ring closes 3rd
+#calculate and apply dihedral angles and bond twist using molecular mechanics force field energy minimisation 1st
+#add cylinders in between atoms to represent bonds 2nd
+#add ray casting to select atoms and provide information about selected atom (most likely via mendeleev) 3rd
+#provide information via pubchem or other sources about whole molecule 4th
+#add ability to start new molecules to define mixtures using "." 5th
+#add more validation e.g. for missing brackets ot in future ring closes 6th
