@@ -70,14 +70,23 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
 
     print("decoding molecule...")
 
-    def add_bond(a, b, bond_type): #function to add a bond to both parties envolved in bond
+    def add_bond(a, b, bond_type, bond_length): #function to add a bond to both parties envolved in bond
         for x, y in ((a,b), (b,a)): #bond element a and element b from both atoms perspectives, e.g. carbon bonds with oxygen and oxygen bonds with carbon
             arrangment[x]["bonds"].append({ #append other atom y to atoms x's bonds
                 "atom": y,
                 "location": arrangment[y]["location"], #works as we only move forward so the atom we are bonding to has already been created
                 "symbol": arrangment[y]["symbol"],
-                "bond_type": bond_type
+                "bond_type": bond_type,
+                "bond_length": bond_length #length of the bond
             })
+    def get_bond_length(bond_type, a, b): #takes in bond type and two atoms
+        #defining bond lengths (in pm/50) #scaled down by 50 (bond lengths are arbitary and thus so is their scalar asloing as the sclaer applied is uniform and bond lengths maintain correct ratio)
+        if pending == "-": #if single bond
+            return (element(arrangment[atom]["symbol"]).covalent_radius_pyykko + element(arrangment[last]["symbol"]).covalent_radius_pyykko)/50
+        elif pending == "=": #if double bond
+            return (element(arrangment[atom]["symbol"]).covalent_radius_pyykko_double + element(arrangment[last]["symbol"]).covalent_radius_pyykko_double)/50
+        elif pending == "#": #if triple bond
+            return (element(arrangment[atom]["symbol"]).covalent_radius_pyykko_triple + element(arrangment[last]["symbol"]).covalent_radius_pyykko_triple)/50
 
     arrangment = {} #bonds dictionary with each included element haaving a list of bonds and locations and strengths
     stack = [] #list of elements before the start of a branch to bond with at the end of the branch, in order of discovary to allow for nesting
@@ -106,8 +115,10 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "bond_angles": None
             }
             if not last == None: #if there is a previous element to bind with
-                add_bond(atom, last, pending) #add bond between the two atoms
-            last = atom #set the alst atom the the atom just proccesed
+                bond_length = get_bond_length(pending, atom, last) #get bond length between the two atoms
+                add_bond(atom, last, pending, bond_length) #add bond between the two atoms
+
+            last = atom #set the last atom to the atom just proccesed
             pending = "-" #reset the bond type to single as single bonds can be infered so are default
             i += len(symbol) #move i forward by the length of the symbol
             continue #return to top to avoid incrementing i additonally
@@ -130,7 +141,8 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 ring_bond = table[char]["start-end_bond"]
             else:
                 ring_bond = pending #overwrite it with bond before ring closure (but if not mentioned it will be "-" by defualt so check if there was an explicit bond before the ring start)
-            add_bond(start, last, ring_bond) #adds bond between start and end atoms of the ring
+            bond_length = get_bond_length(ring_bond, start, last) #get bond length between the two atoms
+            add_bond(start, last, ring_bond, bond_length) #adds bond between start and end atoms of the ring
             table.pop(char) #removes dictionary item to allow that number to be reused later in the smiles input
             pending = "-" #reset pending to aovid start-end bond interprited as bond type with next atom
 
@@ -173,7 +185,8 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "bond_angles": None
             }
             count += 1
-            add_bond(i, atom, "-") #implicit hydrogens alwyas have single bonds
+            bond_length = get_bond_length("-", i, atom) #get bond length between the two atoms
+            add_bond(i, atom, "-", bond_length) #implicit hydrogens alwyas have single bonds
             j+=1
 
     #<=======================bond angles=======================>

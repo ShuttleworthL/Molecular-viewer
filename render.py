@@ -178,7 +178,6 @@ glutInitWindowSize(800, 800) #sets initial window size
 glutCreateWindow(b"Solid Sphere") #creates window
 
 def display(): #all displaying has to be in a single function so glut display func can display them
-    bond_length = 2 #length of bonds (starting and ending at the center of each sphere)
 
     atom_stack = [list(arrangment.keys())[0]] #stack of atom to iterate through (starting with the first atom (via lsiting keys in dictionary and taking the first one)) -used to retrieve information about the atom
     placed = {} #dictionary for placed atoms, contains information about parent(who their z axis is aligned to)
@@ -255,6 +254,7 @@ def display(): #all displaying has to be in a single function so glut display fu
             azimuthal *= (math.pi/180) #converts the bonds azimuthal angle to radians
             bond += 1 #increment bond counter
 
+            bond_length = i["bond_length"]
             #coverting bond angles into cartesian offsets (azimuth and polar are equivelant to theta and phi and bond length is equivelent to row/radius) -this is only reletive to the bonded atom and is not global (as it does not take into account the bonded atoms reletive position or angle)
             local_x = bond_length * math.cos(azimuthal) * math.sin(polar)
             local_y = bond_length * math.sin(azimuthal) * math.sin(polar)
