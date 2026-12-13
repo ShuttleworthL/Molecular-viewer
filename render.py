@@ -254,7 +254,7 @@ def display(): #all displaying has to be in a single function so glut display fu
             azimuthal *= (math.pi/180) #converts the bonds azimuthal angle to radians
             bond += 1 #increment bond counter
 
-            bond_length = i["bond_length"]
+            bond_length = i["bond_length"]/50  #scaled down by 50 (bond lengths are arbitary and thus so is their scalar asloing as the sclaer applied is uniform and bond lengths maintain correct ratio)
             #coverting bond angles into cartesian offsets (azimuth and polar are equivelant to theta and phi and bond length is equivelent to row/radius) -this is only reletive to the bonded atom and is not global (as it does not take into account the bonded atoms reletive position or angle)
             local_x = bond_length * math.cos(azimuthal) * math.sin(polar)
             local_y = bond_length * math.sin(azimuthal) * math.sin(polar)

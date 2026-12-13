@@ -77,16 +77,17 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "location": arrangment[y]["location"], #works as we only move forward so the atom we are bonding to has already been created
                 "symbol": arrangment[y]["symbol"],
                 "bond_type": bond_type,
-                "bond_length": bond_length #length of the bond
+                "bond_length": bond_length, #length of the bond
+                "dihedral": False #possibility of this bonds twist forming a dihedral angle (false by default)
             })
     def get_bond_length(bond_type, a, b): #takes in bond type and two atoms
-        #defining bond lengths (in pm/50) #scaled down by 50 (bond lengths are arbitary and thus so is their scalar asloing as the sclaer applied is uniform and bond lengths maintain correct ratio)
-        if pending == "-": #if single bond
-            return (element(arrangment[atom]["symbol"]).covalent_radius_pyykko + element(arrangment[last]["symbol"]).covalent_radius_pyykko)/50
-        elif pending == "=": #if double bond
-            return (element(arrangment[atom]["symbol"]).covalent_radius_pyykko_double + element(arrangment[last]["symbol"]).covalent_radius_pyykko_double)/50
-        elif pending == "#": #if triple bond
-            return (element(arrangment[atom]["symbol"]).covalent_radius_pyykko_triple + element(arrangment[last]["symbol"]).covalent_radius_pyykko_triple)/50
+        #defining bond lengths (in pm)
+        if bond_type == "-": #if single bond
+            return (element(arrangment[a]["symbol"]).covalent_radius_pyykko + element(arrangment[b]["symbol"]).covalent_radius_pyykko)
+        elif bond_type == "=": #if double bond
+            return (element(arrangment[a]["symbol"]).covalent_radius_pyykko_double + element(arrangment[b]["symbol"]).covalent_radius_pyykko_double)
+        elif bond_type == "#": #if triple bond
+            return (element(arrangment[a]["symbol"]).covalent_radius_pyykko_triple + element(arrangment[b]["symbol"]).covalent_radius_pyykko_triple)
 
     arrangment = {} #bonds dictionary with each included element haaving a list of bonds and locations and strengths
     stack = [] #list of elements before the start of a branch to bond with at the end of the branch, in order of discovary to allow for nesting
@@ -112,7 +113,8 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "valence": valences[count-1], #valences lsit is synced with order of atoms in smiles input
                 "bonds": [], #empty until add bond function is called
                 "lone_pairs": None, #pairs of electrons not involved in bonding that occupy an electron domain
-                "bond_angles": None
+                "bond_angles": None,
+                "hybridisation": None #no hyberdisation by default (hybirdisation is the mathmatical combination of electron orbitals to better suit geomatry (another explanation for atomic geomatry like VSEPR just using quantum mechanics))
             }
             if not last == None: #if there is a previous element to bind with
                 bond_length = get_bond_length(pending, atom, last) #get bond length between the two atoms
@@ -182,14 +184,36 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "valence": 1, 
                 "bonds": [], #empty until add bond function is called
                 "lone_pairs": 0, #hydrogen has 0 lone pairs always
-                "bond_angles": None
+                "bond_angles": None,
+                "hybridisation": None
             }
             count += 1
             bond_length = get_bond_length("-", i, atom) #get bond length between the two atoms
             add_bond(i, atom, "-", bond_length) #implicit hydrogens alwyas have single bonds
             j+=1
 
-    #<=======================bond angles=======================>
+    #<=======================classifying torsion/dihedral cabable bonds=======================>
+
+    #identifying bonds which when twisted will form diheadral/torsion angles in the molecule (can only form with 4 or more atoms in sequence)
+    for b in arrangment: #b indicating the theoretical second bond out of a 4 atom segment required to form a dihedral
+        for c in arrangment[b]["bonds"]: #find the theoretical 3rd atom of the sequence
+
+            #dictionary str key is specified with ["atom"] although it is not needed for b due to its iteration through arrangment
+
+            for a in arrangment[b]["bonds"]: #find the theoretical 1st atom of the sequence
+                if a["atom"] == c["atom"]: #exclude 1st bond being the 3rd bond
+                    continue
+
+                for d in arrangment[c["atom"]]["bonds"]: #find the 4th theoretical atom of the sequence
+                    if d["atom"] == b or d["atom"] == a["atom"]: #exclude the 4th bond being the 2nd or 1st
+                        continue
+
+                    #now with a confirmed string of 4 atoms with B and C being the middle two atoms (thus capable of froming a dihedral) record the dihedral possibility for the C-B bond from both perspectives
+                    c["dihedral"] = True #only need to physcially store the bond for c as the  outer loop will visit c again as b, still maintaining the bond from both perspectives
+
+    #these are only the potential dihedral forming bonds as they are based on simple rules and the energy minimisation simulation will actually decide which bonds twist
+
+    #<=======================bond angles (VSEPR)=======================>
 
     print("rendering...")
 
@@ -212,7 +236,31 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
             elif electron_domains == 6:
                 bond_angles = [[0, 0], [180, 0], [90, 0], [90, 90], [90, 180], [90, 270]]
 
-        arrangment[i]["bond_angles"] = bond_angles #append full list of all posssible bond angles (cant defien which bonds get what angles yet until a parent atom is defined in renderer - as the parent atom is aligned with the z axis of the atom thus must occupy the (0,0) bond)
+        arrangment[i]["bond_angles"] = bond_angles #append full list of all posssible bond angles (cant define which bonds get what angles yet until a parent atom is defined in renderer - as the parent atom is aligned with the z axis of the atom thus must occupy the (0,0) bond)
+
+    #<=======================initial hybridisation=======================>
+    #hybridisation date is needed for obtaining epsilon and sigma values for each atom as hybridisation is effected by electron config 
+    #(sigma and eplilon are the the lennard-jones equation parameters (equalibrium /0 potential distance and well depth)) (lennard jones equation describes short range repulsion and long range attraction (van der waals forces (2/3 of the intermolecualar foces)))
+
+    for i in arrangment: #loop through atoms to assign their hybridisations
+        electron_domains = len(arrangment[i]["bonds"]) + arrangment[i]["lone_pairs"] #sum of number of bonds and lone pairs
+        if electron_domains != 1: #if only 1 electron domain the atom remains unhybirdised (not a unviersal rule but prodominatly works for non metals) else use electorn domain count (steric number) to make initial estimate of hybirdisation
+            subshells = ["s",1,"p",3,"d",5] #list of subshells (not including f as f is not possible for outer shell hybridisation as there are only 6 domains avilable hence max is sp3d2) and list of each subshells max number of orbitals (alternating values)
+            hybridisation = "" #temorary hybirdisation variable
+            for j in range(0, len(subshells)-1, 2): #iterate through the possible shubshells (with step size 2 so j is only ever the subshell string, meanwhile the max number of orbitals per subshell can be found with j+1)
+                hybridisation = f"{hybridisation}{subshells[j]}" #add subshell to the current hybridisation string
+
+                if electron_domains - subshells[j+1] == 0: #if number steric number take max orbitals = 0, meaning enough orbitals in that subshell for the remaining electron domains, thus max number of orbitals for that subshell is needed
+                    hybridisation = f"{hybridisation}{(subshells[j+1])}" #add max number of orbitals
+                    break #all electron domains accounted for
+
+                elif (electron_domains - (subshells[j+1])) > 0: #if number of domains is stil positive meaning there werent enough orbitals in that subshell for all domains, thus max number of orbitals for that subshell is needed
+                    hybridisation = f"{hybridisation}{(subshells[j+1])}" #add max number of orbitals
+
+                elif (electron_domains - (subshells[j+1])) < 0: #if number of domains is negetive meaning there were more than enough orbitals in that subshell for all domains, the max number of orbitals for that subshell is not needed
+                    hybridisation = f"{hybridisation}{electron_domains - abs((electron_domains - (subshells[j+1])))}" #add the remaining number of orbitals to account for all electron domains (electron domains - absolute value of the overflow, thus the needed number of orbitals)
+                    break #all electron domains accounted for
+        arrangment[i]["hybridisation"] = hybridisation #assign current atoms temporary initial hybridisation (only initial hybridisation as it does not account for unhybridised lone pairs that want to join a delocalised/conjucated structure)
 
     print(arrangment)
     return arrangment
