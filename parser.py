@@ -6,7 +6,7 @@ import json
 
 #<=======================input=======================>
 
-def parse(): #define function to retrive and parse smiles data (to be called in render.py)
+def parse(): #define function to retrive and parse smiles data (to be called in geometry.py)
     smiles_input = input("Please input a molecule's name (all caps) or its code in SMILES format: -Note metals are not currently supported in this version and molecular names have to be entered in all capitals").replace(" ", "") # takes in input and removes all white space throughout
 
     if smiles_input.isalpha() and smiles_input.isupper() and len(smiles_input) > 1: #checks if whole string is all caps and all aplphabetical and greater than 1 charachter (meaning molecular name isntead of smiles code)
@@ -24,7 +24,7 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
 
     #<=======================validation=======================>
 
-    print("retrieving moecular data...")
+    print("retrieving molecular data...")
 
     non_metal_series = [ #series that make up the non metals (used to exclude metals)
         "Noble gases",
@@ -63,7 +63,6 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
 
     for i in elements_included: #number of valence electrons and number of electrons needed to respect octate rule (for each element)
         valence = valence_data[i]["valence"]
-        remaining = 8 - valence
         valences.append(valence)
 
     #<=======================bonding arrangment=======================>
@@ -111,10 +110,13 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "symbol": symbol,
                 "location": list(range(i,i+len(symbol))), #all position the atom covers/exists in (in the string)
                 "valence": valences[count-1], #valences lsit is synced with order of atoms in smiles input
-                "bonds": [], #empty until add bond function is called
                 "lone_pairs": None, #pairs of electrons not involved in bonding that occupy an electron domain
                 "bond_angles": None,
-                "hybridisation": None #no hyberdisation by default (hybirdisation is the mathmatical combination of electron orbitals to better suit geomatry (another explanation for atomic geomatry like VSEPR just using quantum mechanics))
+                "hybridisation": None, #no hyberdisation by default (hybirdisation is the mathmatical combination of electron orbitals to better suit geomatry (another explanation for atomic geomatry like VSEPR just using quantum mechanics))
+                "offsets": [], #global offsets from global origin (coordinates)
+                "unhybridised_p_orbitals": [], #information on unhybridised lone pairs
+                "lone_pair_orientations": [], #oriantations of hybridised lone pairs that have p characters
+                "bonds": [] #empty until add bond function is called
             }
             if not last == None: #if there is a previous element to bind with
                 bond_length = get_bond_length(pending, atom, last) #get bond length between the two atoms
@@ -182,10 +184,13 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "symbol": symbol,
                 "location": "-", #no location in smiles input
                 "valence": 1, 
-                "bonds": [], #empty until add bond function is called
                 "lone_pairs": 0, #hydrogen has 0 lone pairs always
                 "bond_angles": None,
-                "hybridisation": None
+                "hybridisation": None, #no hyberdisation by default (hybirdisation is the mathmatical combination of electron orbitals to better suit geomatry (another explanation for atomic geomatry like VSEPR just using quantum mechanics))
+                "offsets": [], #global offsets from global origin (coordinates)
+                "unhybridised_p_orbitals": [], #information on unhybridised lone pairs
+                "lone_pair_orientations": [], #oriantations of hybridised lone pairs that have p characters
+                "bonds": [] #empty until add bond function is called
             }
             count += 1
             bond_length = get_bond_length("-", i, atom) #get bond length between the two atoms
@@ -215,8 +220,6 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
 
     #<=======================bond angles (VSEPR)=======================>
 
-    print("rendering...")
-
     for i in arrangment:
         if arrangment[i]["symbol"] == "H": #hydrogens only form 1 electron domain(their only single bond) so bond at 180 degress regardless (this includes both explicit hydeogens and implicit hydrogens that dont have lone pair attributes to allow for accurate bond angle calculations)
             bond_angles = [[0, 0]] #only a single bond
@@ -244,23 +247,26 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
 
     for i in arrangment: #loop through atoms to assign their hybridisations
         electron_domains = len(arrangment[i]["bonds"]) + arrangment[i]["lone_pairs"] #sum of number of bonds and lone pairs
-        if electron_domains != 1: #if only 1 electron domain the atom remains unhybirdised (not a unviersal rule but prodominatly works for non metals) else use electorn domain count (steric number) to make initial estimate of hybirdisation
-            subshells = ["s",1,"p",3,"d",5] #list of subshells (not including f as f is not possible for outer shell hybridisation as there are only 6 domains avilable hence max is sp3d2) and list of each subshells max number of orbitals (alternating values)
-            hybridisation = "" #temorary hybirdisation variable
-            for j in range(0, len(subshells)-1, 2): #iterate through the possible shubshells (with step size 2 so j is only ever the subshell string, meanwhile the max number of orbitals per subshell can be found with j+1)
-                hybridisation = f"{hybridisation}{subshells[j]}" #add subshell to the current hybridisation string
 
-                if electron_domains - subshells[j+1] == 0: #if number steric number take max orbitals = 0, meaning enough orbitals in that subshell for the remaining electron domains, thus max number of orbitals for that subshell is needed
-                    hybridisation = f"{hybridisation}{(subshells[j+1])}" #add max number of orbitals
-                    break #all electron domains accounted for
+        #hardcoded hybridisation like above with bond angles as it is drastically easier and more efficient for the small use we need them for
+        if electron_domains == 1:
+            hybridisation = None
 
-                elif (electron_domains - (subshells[j+1])) > 0: #if number of domains is stil positive meaning there werent enough orbitals in that subshell for all domains, thus max number of orbitals for that subshell is needed
-                    hybridisation = f"{hybridisation}{(subshells[j+1])}" #add max number of orbitals
+        elif electron_domains == 2:
+            hybridisation = "sp"
 
-                elif (electron_domains - (subshells[j+1])) < 0: #if number of domains is negetive meaning there were more than enough orbitals in that subshell for all domains, the max number of orbitals for that subshell is not needed
-                    hybridisation = f"{hybridisation}{electron_domains - abs((electron_domains - (subshells[j+1])))}" #add the remaining number of orbitals to account for all electron domains (electron domains - absolute value of the overflow, thus the needed number of orbitals)
-                    break #all electron domains accounted for
+        elif electron_domains == 3:
+            hybridisation = "sp2"
+
+        elif electron_domains == 4:
+            hybridisation = "sp3"
+
+        elif electron_domains == 5:
+            hybridisation = "sp3d"
+
+        elif electron_domains == 6:
+            hybridisation = "sp3d2"
+
         arrangment[i]["hybridisation"] = hybridisation #assign current atoms temporary initial hybridisation (only initial hybridisation as it does not account for unhybridised lone pairs that want to join a delocalised/conjucated structure)
 
-    print(arrangment)
     return arrangment
