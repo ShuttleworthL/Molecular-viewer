@@ -114,8 +114,8 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "bond_angles": None,
                 "hybridisation": None, #no hyberdisation by default (hybirdisation is the mathmatical combination of electron orbitals to better suit geomatry (another explanation for atomic geomatry like VSEPR just using quantum mechanics))
                 "offsets": [], #global offsets from global origin (coordinates)
-                "unhybridised_p_orbitals": [], #information on unhybridised lone pairs
-                "lone_pair_orientations": [], #oriantations of hybridised lone pairs that have p characters
+                "rotation_matrix": None, #used to convert local coordinates reletive to this atom to global coordinates (is a vector that describes this atoms rotation)
+                "orbitals": [], #information about an atoms orbitals
                 "bonds": [] #empty until add bond function is called
             }
             if not last == None: #if there is a previous element to bind with
@@ -188,8 +188,8 @@ def parse(): #define function to retrive and parse smiles data (to be called in 
                 "bond_angles": None,
                 "hybridisation": None, #no hyberdisation by default (hybirdisation is the mathmatical combination of electron orbitals to better suit geomatry (another explanation for atomic geomatry like VSEPR just using quantum mechanics))
                 "offsets": [], #global offsets from global origin (coordinates)
-                "unhybridised_p_orbitals": [], #information on unhybridised lone pairs
-                "lone_pair_orientations": [], #oriantations of hybridised lone pairs that have p characters
+                "rotation_matrix": None, #used to convert local coordinates reletive to this atom to global coordinates (is a vector that describes this atoms rotation)
+                "orbitals": [], #information about an atoms orbitals
                 "bonds": [] #empty until add bond function is called
             }
             count += 1
